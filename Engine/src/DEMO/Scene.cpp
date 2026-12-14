@@ -1,5 +1,7 @@
 #include "DEMO/Scene.h"
 
+#include <iostream>
+
 DemoScene::DemoScene()
 {
 	m_app = std::make_unique<VulkanApp>();
@@ -37,7 +39,6 @@ void DemoScene::Loop()
 		Render();
 		m_app->Render();
 		m_app->EndRender();
-
 	}
 }
 
@@ -47,23 +48,47 @@ void DemoScene::Init()
 	m_camTransform.LookAt({ 0,0,-1 });
 	
 
-	Light sun = Light::Create<LightType::Dir>({0, -1, -1}, 1.0, { 1.0f, 0.55f, 0.25f }, { 1.0f, 0.55f, 0.25f });
+	Light sun = Light::Create<LightType::Dir>({0, -1, -1}, 2.0, { 1.0f, 0.55f, 0.25f }, { 1.0f, 0.55f, 0.25f });
 	m_lights.push_back(std::move(sun));
 
 	SceneObject obj;
 	obj.m = mesh_loader_t::Load("ray.obj", *m_app);
-	obj.t.SetPosition({ 0,0,-1 });
+	obj.t.SetPosition({ 0,0,-10 });
+
 
 	auto& s = obj.m->subMeshes[0];
 	s.mat.albedoMap = texture_loader_t::Load("Textures/Ray/BaseColor.jpg", *m_app, TextureFormat::Srgb);
 	s.mat.normalMap = texture_loader_t::Load("Textures/Ray/Normal.jpg", *m_app, TextureFormat::Linear);
 	s.mat.ormMap = texture_loader_t::Load("Textures/Ray/ORM.jpg", *m_app, TextureFormat::Linear);
-
+	s.mat.temp = MAX_TEMP;
 	m_objects.push_back(std::move(obj));
+
+
+	auto vec = PoissonRandom::Compute(50, 50, 5, 30, 42);
+
+
+	for (auto& o : vec)
+	{
+		SceneObject obj2;
+		obj2.m = mesh_loader_t::Load("Tree/tree.obj", *m_app);
+		auto& s2 = obj2.m->subMeshes[0];
+		s2.mat.albedoMap = texture_loader_t::Load("Tree/diffuse.jpg", *m_app, TextureFormat::Srgb);
+		s2.mat.normalMap = texture_loader_t::Load("Tree/normal.jpg", *m_app, TextureFormat::Linear);
+		s2.mat.ormMap = texture_loader_t::Load("Tree/ORM.jpg", *m_app, TextureFormat::Linear);
+
+		s2.mat.temp = 50.0f;
+		obj2.t.Move({ o.x	,0,o.y });
+		m_objects.push_back(std::move(obj2));
+	}
+
+
 
 	glfwSetInputMode(m_app->GetWindow(), GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 	glfwGetCursorPos(m_app->GetWindow(), &m_lastX, &m_lastY);
-
+	spotL = Light::Create<LightType::Spot>(
+		m_camTransform.GetPosition(), m_camTransform.GetLocalAxis({ 0, 0, -1 }),
+		1000.0f, { 1.0f, 0.78f, 0.62f }, { 1, 1, 1 },
+		glm::radians(12.0f), 1.f);
 }
 
 void DemoScene::Update(float dt)
@@ -75,6 +100,10 @@ void DemoScene::Update(float dt)
 
 	m_camTransform.Move(moveDir *speed * dt);
 
+
+	spotL.SetPos(m_camTransform.GetPosition() );
+	spotL.SetDir(m_camTransform.GetLocalAxis({ 0,0,-1 }));
+
 	m_cam.Update(m_camTransform.GetModelM());
 }
 
@@ -85,6 +114,8 @@ void DemoScene::Render()
 		m_app->Register(l.GetData());
 	for (auto& o : m_objects)
 		m_app->Register(o.m, o.t.GetModelM());
+
+	m_app->Register(spotL.GetData());
 }
 
 void DemoScene::Inputs()

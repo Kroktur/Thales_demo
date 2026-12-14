@@ -165,7 +165,7 @@ void VulkanApp::CreateImageDescriptor(vk::raii::DescriptorSet& descriptorSets,
 
 }
 
-void VulkanApp::Render()
+void VulkanApp::Render(const glm::vec4& cla)
 {
 	drawFrame();
 
@@ -253,10 +253,10 @@ void VulkanApp::initVulkan()
 	createDescriptorSets();
 	createCommandBuffers();
 	createSyncObjects();
-	albedo = texture_loader_t::Load(TEXTURE_PATH / "Base/base_color_map.png", *this, TextureFormat::Srgb);
-	emissive = texture_loader_t::Load(TEXTURE_PATH / "Base/base_emissive_map.png", *this, TextureFormat::Srgb);
-	normal = texture_loader_t::Load(TEXTURE_PATH / "Base/base_normal_map.png", *this, TextureFormat::Linear);
-	orm = texture_loader_t::Load(TEXTURE_PATH / "Base/base_OMR_map.png", *this, TextureFormat::Linear);
+	albedo = texture_loader_t::Load(FilePathSystem::GetAbsoluteFilePath("Textures/Base/base_color_map.png"), *this, TextureFormat::Srgb);
+	emissive = texture_loader_t::Load(FilePathSystem::GetAbsoluteFilePath("Textures/Base/base_emissive_map.png"), *this, TextureFormat::Srgb);
+	normal = texture_loader_t::Load(FilePathSystem::GetAbsoluteFilePath("Textures/Base/base_normal_map.png"), *this, TextureFormat::Linear);
+	orm = texture_loader_t::Load(FilePathSystem::GetAbsoluteFilePath("Textures/Base/base_OMR_map.png"), *this, TextureFormat::Linear);
 }
 
 void VulkanApp::mainLoop()
@@ -422,13 +422,89 @@ bool VulkanApp::isDeviceSuitable(vk::raii::PhysicalDevice const& physicalDevice)
 void VulkanApp::pickPhysicalDevice()
 {
 	std::vector<vk::raii::PhysicalDevice> physicalDevices = instance.enumeratePhysicalDevices();
-	auto const                            devIter = std::ranges::find_if(physicalDevices, [&](auto const& physicalDevice) { return isDeviceSuitable(physicalDevice); });
-	if (devIter == physicalDevices.end())
+	vk::raii::PhysicalDevice* bestDevice = nullptr;
+	int bestScore = std::numeric_limits<int>::lowest();
+	for (auto& d : physicalDevices)
+	{
+		if (!isDeviceSuitable(d))
+			continue;
+		auto dProperties = d.getProperties();
+		auto memProps = d.getMemoryProperties();
+		int vRam = 0;
+		int score = 0;
+
+		for (uint32_t i = 0; i < memProps.memoryHeapCount; ++i)
+		{
+			// only local device memory vRam
+			if (memProps.memoryHeaps[i].flags & vk::MemoryHeapFlagBits::eDeviceLocal)
+				vRam += memProps.memoryHeaps[i].size;
+		}
+		
+		score += dProperties.limits.maxImageDimension2D;
+		score += dProperties.limits.maxComputeWorkGroupInvocations;
+		score += vRam / (1024ull * 1024ull * 1024ull);
+		if (dProperties.deviceType == vk::PhysicalDeviceType::eDiscreteGpu)
+			score += 100;
+
+		if (score > bestScore)
+		{
+			bestScore = score;
+			bestDevice = &d;
+		}
+
+	}
+
+
+	if (bestDevice == nullptr)
 	{
 		throw std::runtime_error("failed to find a suitable GPU!");
 	}
-	physicalDevice = *devIter;
+	physicalDevice = *bestDevice;
 	msaaSamples = getMaxUsableSampleCount();
+
+
+
+	//auto devices = instance.enumeratePhysicalDevices();
+	//if (devices.empty())
+	//	throw std::runtime_error("Unable to fetch physical device");
+
+	//vk::raii::PhysicalDevice* selectedDevice = nullptr;
+	//int bestScore = -1;
+
+	//for (auto& d : devices)
+	//{
+	//	auto dProperties = d.getProperties();
+	//	auto memProps = d.getMemoryProperties();
+	//	if (dProperties.apiVersion < vk::ApiVersion14)
+	//		continue;
+
+	//	uint32_t score = 0;
+	//	uint64_t vRam = 0;
+
+	//	// try to find the local device memory heap 
+	//	for (uint32_t i = 0; i < memProps.memoryHeapCount; ++i)
+	//	{
+	//		// only local device memory vRam
+	//		if (memProps.memoryHeaps[i].flags & vk::MemoryHeapFlagBits::eDeviceLocal)
+	//			vRam += memProps.memoryHeaps[i].size;
+	//	}
+
+	//	score += dProperties.limits.maxImageDimension2D;
+	//	score += dProperties.limits.maxComputeWorkGroupInvocations;
+	//	score += vRam / (1024ull * 1024ull * 1024ull);
+	//	auto totoScore = static_cast<int>(score);
+	//	if (static_cast<int>(score) > bestScore)
+	//	{
+	//		selectedDevice = &d;
+	//		bestScore = score;
+	//	}
+	//}
+
+	//if (!selectedDevice || bestScore < 0)
+	//	throw std::runtime_error("No suitable phyisical device found");
+
+	//physicalDevice = vk::raii::PhysicalDevice(std::move(*selectedDevice));
+
 }
 
 void VulkanApp::createLogicalDevice()
@@ -546,7 +622,7 @@ void VulkanApp::createDescriptorSetLayout()
 
 void VulkanApp::createGraphicsPipeline()
 {
-	vk::raii::ShaderModule shaderModule = createShaderModule(readFile(SHADER_PATH));
+	vk::raii::ShaderModule shaderModule = createShaderModule(readFile(FilePathSystem::GetAbsoluteFilePath(SHADER_PATH).string()));
 
 	vk::PipelineShaderStageCreateInfo vertShaderStageInfo{ .stage = vk::ShaderStageFlagBits::eVertex, .module = shaderModule, .pName = "vertMain" };
 	vk::PipelineShaderStageCreateInfo fragShaderStageInfo{ .stage = vk::ShaderStageFlagBits::eFragment, .module = shaderModule, .pName = "fragMain" };
@@ -1016,7 +1092,7 @@ void VulkanApp::createCommandBuffers()
 
 }
 
-void VulkanApp::recordCommandBuffer(vk::raii::CommandBuffer& commandBuffer, std::uint32_t imageIndex)
+void VulkanApp::recordCommandBuffer(vk::raii::CommandBuffer& commandBuffer, std::uint32_t imageIndex, const glm::vec4& clearColor_)
 {
 
 
@@ -1061,7 +1137,7 @@ void VulkanApp::recordCommandBuffer(vk::raii::CommandBuffer& commandBuffer, std:
 	                        vk::PipelineStageFlagBits2::eEarlyFragmentTests | vk::PipelineStageFlagBits2::eLateFragmentTests,
 	                        vk::ImageAspectFlagBits::eDepth);
 
-	vk::ClearValue clearColor{ vk::ClearColorValue{ std::array<float, 4>{ 0.0f, 0.0f, 0.0f, 1.0f } } };
+	vk::ClearValue clearColor{ vk::ClearColorValue{ std::array<float, 4>{clearColor_.r, clearColor_.g,clearColor_.b, clearColor_.a} } };
 	vk::ClearValue clearDepth{
 		.depthStencil = vk::ClearDepthStencilValue{
 			.depth = 1.0f,
@@ -1245,7 +1321,7 @@ void VulkanApp::updateUniformBuffer(uint32_t currentImage)
 	memcpy(uniformBuffersMapped[currentImage], &data, sizeof(data));
 }
 
-void VulkanApp::drawFrame()
+void VulkanApp::drawFrame(const glm::vec4& clearColor)
 {
 	// Note: inFlightFences, presentCompleteSemaphores, and commandBuffers are indexed by frameIndex,
 	//       while renderFinishedSemaphores is indexed by imageIndex
@@ -1310,7 +1386,7 @@ void VulkanApp::drawFrame()
 	
 	
 
-	recordCommandBuffer(cmBuffer, imageIndex);
+	recordCommandBuffer(cmBuffer, imageIndex, clearColor);
 
 	vk::PipelineStageFlags waitDestinationStageMask(vk::PipelineStageFlagBits::eColorAttachmentOutput);
 	const vk::SubmitInfo   submitInfo{ .waitSemaphoreCount = 1,
@@ -1455,7 +1531,7 @@ vk::SampleCountFlagBits VulkanApp::getMaxUsableSampleCount()
 
 void VulkanApp::createPostPipeline()
 {
-	vk::raii::ShaderModule shaderModule = createShaderModule(readFile(SHADER_PATH_2));
+	vk::raii::ShaderModule shaderModule = createShaderModule(readFile(FilePathSystem::GetAbsoluteFilePath(SHADER_PATH_2).string()));
 
 	vk::PipelineShaderStageCreateInfo stages[] = {
 		{.stage = vk::ShaderStageFlagBits::eVertex,   .module = shaderModule, .pName = "vertMain"},

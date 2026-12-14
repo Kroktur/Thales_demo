@@ -15,11 +15,8 @@ struct Mesh;
 constexpr uint32_t WIDTH = 800;
 constexpr uint32_t HEIGHT = 600;
 constexpr int      MAX_FRAMES_IN_FLIGHT = 3;
-
-const std::string  MODEL_PATH = "C:/Users/arthu/Desktop/RenderEngine/Resources/ray.obj";
-const std::filesystem::path TEXTURE_PATH = "C:/Users/arthu/Desktop/RenderEngine/Resources/Textures";
-const std::string SHADER_PATH = "C:/Users/arthu/Desktop/RenderEngine/Resources/Shaders/test.spv";
-const std::string SHADER_PATH_2 = "C:/Users/arthu/Desktop/RenderEngine/Resources/Shaders/test_2.spv";
+const std::filesystem::path SHADER_PATH = "Shaders/test.spv";
+const std::filesystem::path SHADER_PATH_2 = "Shaders/test_2.spv";
 
 
 struct CommandsBuffers
@@ -118,7 +115,7 @@ public:
 
 		copyBuffer(stagingBuffer, indexBuffer, bufferSize);
 	}
-	void Render();
+	void Render(const glm::vec4& clearColor = {0,0,0,1});
 	void EndRender();
 	void Register(Mesh* mesh,const glm::mat4& model);
 	void Register(Camera* camera);
@@ -383,7 +380,7 @@ private:
 
 	void createCommandBuffers();
 
-	void recordCommandBuffer(vk::raii::CommandBuffer& commandBuffer, std::uint32_t imageIndex);
+	void recordCommandBuffer(vk::raii::CommandBuffer& commandBuffer, std::uint32_t imageIndex,const glm::vec4& clearColor = {0,0,0,1});
 
 	void transition_image_layout(vk::raii::CommandBuffer& commandBuffer,
 	                             vk::Image               image,
@@ -399,7 +396,7 @@ private:
 
 	void updateUniformBuffer(uint32_t currentImage);
 
-	void drawFrame();
+	void drawFrame(const glm::vec4& clearColor = {0,0,0,1});
 
 	[[nodiscard]] vk::raii::ShaderModule createShaderModule(const std::vector<char>& code) const;
 

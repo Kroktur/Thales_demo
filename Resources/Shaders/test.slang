@@ -128,10 +128,14 @@ float4 fragMain(VSOutput vertIn) : SV_TARGET {
         return float4((clampT - MIN_TEMP) / (MAX_TEMP - MIN_TEMP), 0, 0, 1.0f);
     }
 
+
+
     float4 albedoMap = albedoTexture.Sample(vertIn.fragTexCoord).xyzw;
     float3 normalMap = normalTexture.Sample(vertIn.fragTexCoord).xyz * 2.0 - float3(1.0,1.0,1.0);
     float3 ormMap = ormTexture.Sample(vertIn.fragTexCoord).xyz;
     float3 emissiveMap = emissiveTexture.Sample(vertIn.fragTexCoord).xyz;
+
+  
 
     float occlusion = ormMap.r;
     float roughness = ormMap.g;
@@ -185,14 +189,14 @@ float4 fragMain(VSOutput vertIn) : SV_TARGET {
             continue;
         }
 
-       // if(rSqr < EPSILON)
-       //     continue;
+        if(rSqr < EPSILON)
+            continue;
 
         float NDotL = max(dot(normal, L), 0.0);
         float NDotV = max(dot(normal, V), 0.0);
 
-        //if(NDotL < EPSILON || NDotV < EPSILON)
-        //    continue;
+        if(NDotL < EPSILON || NDotV < EPSILON)
+            continue;
 
         float3 H = normalize(L + V);
         float VDotH = max(dot(V, H), 0.0);
