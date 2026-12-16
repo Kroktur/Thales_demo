@@ -137,5 +137,7 @@ private:
 
 	bool m_cursorLocked = true;
 	bool m_escWasDown = false;
+	bool m_flashLightWasDown = false;
+	bool m_flashLightEnabled = false;
 	Light spotL;
 };
